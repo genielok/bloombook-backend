@@ -1,0 +1,106 @@
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+from pydantic import Field
+
+from app.schemas.common import CamelModel
+
+
+class AvailabilityRequest(CamelModel):
+    salon_id: str
+    service_ids: list[str] = Field(min_length=1)
+    start_date: int = Field(description="Epoch milliseconds, e.g. JS Date.now()")
+
+    def resolve_start_date(self, tz: ZoneInfo) -> date:
+        return datetime.fromtimestamp(self.start_date / 1000, tz=tz).date()
+
+
+class AvailabilityDayOut(CamelModel):
+    date: date
+    has_availability: bool
+    available_times: list[str] = Field(default_factory=list)
+
+
+class AvailabilityResponse(CamelModel):
+    start_date: date
+    days: list[AvailabilityDayOut] = Field(default_factory=list)
+
+
+class CustomerInfo(CamelModel):
+    name: str
+    email: str
+    phone: str
+    note: str | None = None
+
+
+class BookingCreateRequest(CamelModel):
+    salon_id: str
+    service_ids: list[str] = Field(min_length=1)
+    booking_time: int = Field(description="Epoch milliseconds, e.g. JS Date.now()")
+    customer: CustomerInfo
+
+    def resolve_booking_datetime(self, tz: ZoneInfo) -> datetime:
+        return datetime.fromtimestamp(self.booking_time / 1000, tz=tz)
+
+
+class BookingConfirmOut(CamelModel):
+    id: str
+    reference: str
+    status: str
+
+
+class BookingSalonOut(CamelModel):
+    name: str
+    address: str
+    img_url: str
+    city: str
+    phone: str
+    email: str
+    description: str
+
+
+class ServiceSnapshotOut(CamelModel):
+    id: str
+    name: str
+    duration_minutes: int
+    price: float
+
+
+class BookingOut(CamelModel):
+    id: str
+    reference: str
+    salon_id: str
+    salon: BookingSalonOut
+    service_ids: list[str] = Field(default_factory=list)
+    services_snapshot: list[ServiceSnapshotOut] = Field(default_factory=list)
+    customer_name: str
+    customer_phone: str
+    customer_email: str
+    note: str | None = None
+    date: date
+    start_time: time
+    end_time: time
+    status: str
+    created_at: datetime
+
+
+class BookingCancelOut(CamelModel):
+    id: str
+    reference: str
+    status: str
+
+
+class BookingUpdateRequest(CamelModel):
+    id: str
+    booking_time: int = Field(description="Epoch milliseconds, e.g. JS Date.now()")
+
+    def resolve_booking_datetime(self, tz: ZoneInfo) -> datetime:
+        return datetime.fromtimestamp(self.booking_time / 1000, tz=tz)
+
+
+# admin
+class AdminBookingSearchRequest(CamelModel):
+    limit: int = Field(default=20, ge=1, le=100)
+    offset: int = Field(default=0, ge=0)
+    customer: str | None = None
+    status: str
