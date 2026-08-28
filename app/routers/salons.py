@@ -29,7 +29,7 @@ def search_salons(
     payload: StudioSearchRequest,
     db: Session = Depends(get_db),
 ):
-    query = db.query(Salon)
+    query = db.query(Salon).options(selectinload(Salon.availabilities))
 
     if payload.search_text and payload.search_text.strip():
         search_pattern = f"%{payload.search_text.strip()}%"
@@ -69,7 +69,10 @@ def search_salons(
 def get_salon_details(id: str, db: Session = Depends(get_db)):
     salon = (
         db.query(Salon)
-        .options(selectinload(Salon.service_items))
+        .options(
+            selectinload(Salon.service_items),
+            selectinload(Salon.availabilities),
+        )
         .filter(Salon.id == id)
         .first()
     )
@@ -104,4 +107,7 @@ def get_salon_availability(payload: AvailabilityRequest, db: Session = Depends(g
     start_date = payload.resolve_start_date(ZoneInfo(salon.timezone))
     days = get_weekly_availability(db, payload.salon_id, duration_minutes, start_date)
 
-    return AvailabilityResponse(start_date=start_date, days=days)
+    return ApiResponse[AvailabilityResponse](
+        data=AvailabilityResponse(start_date=start_date, days=days),
+        message="Availability retrieved successfully",
+    )

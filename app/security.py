@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException
+from fastapi import Cookie, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,9 @@ from app.models import User, UserRole
 from app.models.salon import Salon
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+CLIENT_ACCESS_TOKEN_COOKIE = "client_access_token"
+ADMIN_ACCESS_TOKEN_COOKIE = "admin_access_token"
 
 
 def hash_password(password: str) -> str:
@@ -32,45 +35,12 @@ def create_access_token(user_id: str) -> str:
     )
 
 
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
-) -> User:
-    unauthorized = HTTPException(status_code=401, detail="Not authenticated")
-
-    if credentials is None:
-        raise unauthorized
-
-    try:
-        payload = jwt.decode(
-            credentials.credentials,
-            settings.jwt_secret_key,
-            algorithms=[settings.jwt_algorithm],
-        )
-    except jwt.PyJWTError:
-        raise unauthorized
-
-    user_id = payload.get("sub")
-    if user_id is None:
-        raise unauthorized
-
-    user = db.query(User).filter(User.id == user_id).first()
-    if user is None:
-        raise unauthorized
-
-    return user
-
-
-def get_current_user_optional(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
-) -> User | None:
-    if credentials is None:
+def _get_user_from_token(token: str | None, db: Session) -> User | None:
+    if token is None:
         return None
-
     try:
         payload = jwt.decode(
-            credentials.credentials,
+            token,
             settings.jwt_secret_key,
             algorithms=[settings.jwt_algorithm],
         )
@@ -84,10 +54,54 @@ def get_current_user_optional(
     return db.query(User).filter(User.id == user_id).first()
 
 
+# Client browser sessions use client_access_token. Postman can use Bearer JWT.
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    client_access_token: str | None = Cookie(
+        default=None,
+        alias=CLIENT_ACCESS_TOKEN_COOKIE,
+    ),
+    db: Session = Depends(get_db),
+) -> User:
+    bearer_token = credentials.credentials if credentials is not None else None
+    user = _get_user_from_token(client_access_token or bearer_token, db)
+
+    if user is None or user.role != UserRole.client.value:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return user
+
+
+# for client, dont need login, return None if not login
+def get_current_user_optional(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    client_access_token: str | None = Cookie(
+        default=None,
+        alias=CLIENT_ACCESS_TOKEN_COOKIE,
+    ),
+    db: Session = Depends(get_db),
+) -> User | None:
+    bearer_token = credentials.credentials if credentials is not None else None
+    user = _get_user_from_token(client_access_token or bearer_token, db)
+    if user is None or user.role != UserRole.client.value:
+        return None
+    return user
+
+
 def require_role(*roles: UserRole):
     allowed = {role.value for role in roles}
 
-    def dependency(current_user: User = Depends(get_current_user)) -> User:
+    def dependency(
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        admin_access_token: str | None = Cookie(
+            default=None,
+            alias=ADMIN_ACCESS_TOKEN_COOKIE,
+        ),
+        db: Session = Depends(get_db),
+    ) -> User:
+        bearer_token = credentials.credentials if credentials is not None else None
+        current_user = _get_user_from_token(admin_access_token or bearer_token, db)
+        if current_user is None:
+            raise HTTPException(status_code=401, detail="Not authenticated")
         if current_user.role not in allowed:
             raise HTTPException(status_code=403, detail="Insufficient permissions")
         return current_user

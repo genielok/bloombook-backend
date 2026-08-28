@@ -6,30 +6,12 @@ from pydantic import ConfigDict, Field, model_validator
 from app.schemas.common import CamelModel, Category
 
 
-class StudioBase(CamelModel):
-    name: str
-    rating: str = "0.0"
-    review_num: int = 0
-    category: Category
-    city: str
-    address: str
-    service_tags: list[str] = Field(default_factory=list)
-    img_url: str
-    description: str
-    phone: str
-    email: str
-
-    model_config = ConfigDict(use_enum_values=True)
-
-
 class BusinessHourCreate(CamelModel):
     # 0=Monday ... 6=Sunday，与 Python date.weekday() 保持一致
     day_of_week: int = Field(ge=0, le=6)
     is_open: bool
     start_time: time | None = None
     end_time: time | None = None
-    capacity: int = Field(default=1, ge=1)
-    slot_interval_minutes: int = Field(default=30, ge=5, le=240)
 
     @model_validator(mode="after")
     def validate_opening_times(self) -> Self:
@@ -43,6 +25,25 @@ class BusinessHourCreate(CamelModel):
         return self
 
 
+class StudioBase(CamelModel):
+    name: str
+    rating: str = "0.0"
+    review_num: int = 0
+    category: Category
+    city: str
+    address: str
+    service_tags: list[str] = Field(default_factory=list)
+    img_url: str
+    description: str
+    phone: str
+    email: str
+    capacity: int = Field(default=1, ge=1, le=20)
+    slot_interval_minutes: int = Field(default=30, ge=5, le=240)
+    business_hours: list[BusinessHourCreate] = Field(default_factory=list)
+
+    model_config = ConfigDict(use_enum_values=True)
+
+
 class StudioCreate(CamelModel):
     name: str = Field(min_length=1, max_length=120)
     category: Category
@@ -52,6 +53,8 @@ class StudioCreate(CamelModel):
     description: str = ""
     phone: str = Field(default="", max_length=30)
     email: str = Field(default="", max_length=255)
+    capacity: int = Field(default=1, ge=1, le=20)
+    slot_interval_minutes: int = Field(default=30, ge=5, le=240)
     business_hours: list[BusinessHourCreate] = Field(min_length=7, max_length=7)
 
     model_config = ConfigDict(use_enum_values=True)
@@ -60,8 +63,15 @@ class StudioCreate(CamelModel):
     def validate_business_hours(self) -> Self:
         days = {item.day_of_week for item in self.business_hours}
         if days != set(range(7)):
-            raise ValueError("businessHours must contain each dayOfWeek from 0 to 6 once")
+            raise ValueError(
+                "businessHours must contain each dayOfWeek from 0 to 6 once"
+            )
         return self
+
+
+class BookingSettingsUpdate(CamelModel):
+    capacity: int = Field(ge=1, le=20)
+    slot_interval_minutes: int = Field(ge=5, le=240)
 
 
 class StudioOut(StudioBase):

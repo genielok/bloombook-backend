@@ -18,6 +18,7 @@ from app.schemas.common import (
     to_camel,
 )
 from app.schemas.salon import (
+    BookingSettingsUpdate,
     BusinessHourCreate,
     ServiceOut,
     StudioBase,
@@ -43,6 +44,7 @@ __all__ = [
     "BookingCreateRequest",
     "BookingOut",
     "BookingSalonOut",
+    "BookingSettingsUpdate",
     "BusinessHourCreate",
     "CamelModel",
     "Category",

@@ -1,7 +1,8 @@
 from datetime import date, datetime, time
+from typing import Literal
 from zoneinfo import ZoneInfo
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from app.schemas.common import CamelModel
 
@@ -77,11 +78,13 @@ class BookingOut(CamelModel):
     customer_phone: str
     customer_email: str
     note: str | None = None
+    notes: str | None = None
     date: date
     start_time: time
     end_time: time
     status: str
     created_at: datetime
+    total_price: float
 
 
 class BookingCancelOut(CamelModel):
@@ -103,4 +106,19 @@ class AdminBookingSearchRequest(CamelModel):
     limit: int = Field(default=20, ge=1, le=100)
     offset: int = Field(default=0, ge=0)
     customer: str | None = None
-    status: str
+    # status: str
+
+
+class AdminBookingUpdateRequest(CamelModel):
+    id: str
+    status: Literal["pending", "confirmed", "completed", "cancelled"]
+    date: date
+    start_time: time
+    end_time: time
+    notes: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def validate_time_range(self):
+        if self.end_time <= self.start_time:
+            raise ValueError("End time must be later than start time")
+        return self

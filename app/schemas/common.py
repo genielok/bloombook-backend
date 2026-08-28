@@ -19,6 +19,7 @@ class ListResponse(BaseModel, Generic[T]):
     total: int = 0
 
 
+# Match frontend
 class Category(str, Enum):
     hair = "hair"
     nails = "nails"

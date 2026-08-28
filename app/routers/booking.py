@@ -1,4 +1,5 @@
 import logging
+from decimal import Decimal
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -47,6 +48,10 @@ def create_booking(
         raise HTTPException(status_code=404, detail="Service not found")
 
     duration_minutes = sum(service.duration_minutes for service in services)
+    total_price = sum(
+        (service.price for service in services),
+        start=Decimal("0.00"),
+    )
 
     booking_dt = payload.resolve_booking_datetime(ZoneInfo(salon.timezone))
     booking_date = booking_dt.date()
@@ -78,6 +83,7 @@ def create_booking(
         customer_phone=payload.customer.phone,
         customer_email=payload.customer.email,
         note=payload.customer.note,
+        total_price=total_price,
     )
 
     db.add(booking)

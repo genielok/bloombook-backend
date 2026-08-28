@@ -9,6 +9,12 @@ class UserRegisterRequest(CamelModel):
     name: str
 
 
+class AdminUpdateRequest(CamelModel):
+    email: EmailStr | None = None
+    password: str | None = None
+    name: str | None = None
+
+
 class UserLoginRequest(CamelModel):
     email: EmailStr
     password: str

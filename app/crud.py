@@ -38,6 +38,7 @@ def add_minutes(value: time, minutes: int) -> time:
 def get_weekly_availability(
     db: Session, salon_id: str, duration_minutes: int, start_date: date
 ) -> list[dict]:
+    salon = db.query(Salon).filter(Salon.id == salon_id).one()
     days = []
     for offset in range(WEEK_LENGTH_DAYS):
         current_date = start_date + timedelta(days=offset)
@@ -48,6 +49,7 @@ def get_weekly_availability(
             .filter(
                 SalonAvailability.salon_id == salon_id,
                 SalonAvailability.day_of_week == day_of_week,
+                SalonAvailability.is_open.is_(True),
             )
             .all()
         )
@@ -76,10 +78,13 @@ def get_weekly_availability(
                     if booking.start_time < current_end
                     and booking.end_time > current_start
                 )
-                if overlapping < window.capacity:
+                if overlapping < salon.capacity:
                     available_times.append(current_start.strftime("%H:%M"))
 
-                current_start = add_minutes(current_start, window.slot_interval_minutes)
+                current_start = add_minutes(
+                    current_start,
+                    salon.slot_interval_minutes,
+                )
 
         days.append(
             {
@@ -102,11 +107,16 @@ def is_slot_bookable(
 ) -> bool:
     day_of_week = booking_date.weekday()
 
+    salon = db.query(Salon).filter(Salon.id == salon_id).first()
+    if salon is None:
+        return False
+
     window = (
         db.query(SalonAvailability)
         .filter(
             SalonAvailability.salon_id == salon_id,
             SalonAvailability.day_of_week == day_of_week,
+            SalonAvailability.is_open.is_(True),
             SalonAvailability.start_time <= start_time,
             SalonAvailability.end_time >= end_time,
         )
@@ -127,4 +137,4 @@ def is_slot_bookable(
 
     overlapping = query.count()
 
-    return overlapping < window.capacity
+    return overlapping < salon.capacity

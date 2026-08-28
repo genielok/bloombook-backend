@@ -1,8 +1,19 @@
 import secrets
 import uuid
 from datetime import date, datetime, time
+from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, ForeignKey, JSON, String, Text, Time
+from sqlalchemy import (
+    Date,
+    DateTime,
+    ForeignKey,
+    JSON,
+    Numeric,
+    String,
+    Text,
+    Time,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -49,11 +60,18 @@ class Booking(Base):
     service_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     # 下单时每个 service 的名字/时长/价格快照，即使之后 service 改名/改价/被删也不影响这条预约记录
     services_snapshot: Mapped[list[dict]] = mapped_column(JSON, nullable=False)
+    total_price: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2),
+        nullable=False,
+        server_default=text("0"),
+    )
 
     customer_name: Mapped[str] = mapped_column(String(120), nullable=False)
     customer_phone: Mapped[str] = mapped_column(String(30), nullable=False)
     customer_email: Mapped[str] = mapped_column(String(255), nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Staff-only notes; kept separate from the customer's booking note.
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
     start_time: Mapped[time] = mapped_column(Time, nullable=False)

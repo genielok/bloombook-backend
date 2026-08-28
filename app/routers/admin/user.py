@@ -12,8 +12,15 @@ from app.schemas.user import (
     UserLoginRequest,
     UserOut,
     UserRegisterRequest,
+    AdminUpdateRequest,
 )
-from app.security import create_access_token, hash_password, verify_password
+from app.security import (
+    ADMIN_ACCESS_TOKEN_COOKIE,
+    create_access_token,
+    hash_password,
+    require_role,
+    verify_password,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +81,7 @@ def login(
     token = create_access_token(user.id)
 
     response.set_cookie(
-        key="access_token",
+        key=ADMIN_ACCESS_TOKEN_COOKIE,
         value=token,
         httponly=True,
         secure=False,  # dev: False；Live HTTPS == True
@@ -89,4 +96,64 @@ def login(
             user=UserOut.model_validate(user),
         ),
         message="Login successful",
+    )
+
+
+@router.post("/logout", response_model=ApiResponse[None])
+def logout(response: Response):
+    response.delete_cookie(
+        key=ADMIN_ACCESS_TOKEN_COOKIE,
+        httponly=True,
+        secure=False,  # Production HTTPS: True
+        samesite="lax",
+        path="/",
+    )
+    return ApiResponse[None](message="Logout successful")
+
+
+# get current admin user, auto check role, if not admin, return 403
+@router.get("/me", response_model=ApiResponse[UserOut])
+def get_current_admin_user(
+    current_user: User = Depends(require_role(UserRole.admin)),
+):
+    return ApiResponse[UserOut](
+        data=UserOut.model_validate(current_user),
+        message="Current admin user retrieved successfully",
+    )
+
+
+# update admin account info, only allow update name, email
+@router.post("/update-account", response_model=ApiResponse[UserOut])
+def update_current_admin_user(
+    payload: AdminUpdateRequest,
+    current_user: User = Depends(require_role(UserRole.admin)),
+    db: Session = Depends(get_db),
+):
+    if payload.email:
+        current_user.email = payload.email
+    if payload.name:
+        current_user.name = payload.name
+    if payload.password:
+        current_user.password_hash = hash_password(payload.password)
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Email already registered")
+    except OperationalError as exc:
+        db.rollback()
+        logger.exception("Database error updating admin user: id=%s", current_user.id)
+        if "database is locked" in str(exc).lower():
+            raise HTTPException(
+                status_code=503,
+                detail="Database is busy; please retry shortly",
+            )
+        raise
+
+    db.refresh(current_user)
+
+    return ApiResponse[UserOut](
+        data=UserOut.model_validate(current_user),
+        message="Admin user updated successfully",
     )

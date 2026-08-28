@@ -1,11 +1,11 @@
 import logging
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import User
+from app.models import User, UserRole
 from app.schemas import (
     ApiResponse,
     TokenResponse,
@@ -15,6 +15,7 @@ from app.schemas import (
     UserUpdateRequest,
 )
 from app.security import (
+    CLIENT_ACCESS_TOKEN_COOKIE,
     create_access_token,
     get_current_user,
     hash_password,
@@ -28,7 +29,11 @@ router = APIRouter(prefix="/user", tags=["users"])
 
 
 @router.post("/register", response_model=ApiResponse[TokenResponse], status_code=201)
-def register(payload: UserRegisterRequest, db: Session = Depends(get_db)):
+def register(
+    payload: UserRegisterRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+):
     user = User(
         email=payload.email,
         password_hash=hash_password(payload.password),
@@ -45,6 +50,15 @@ def register(payload: UserRegisterRequest, db: Session = Depends(get_db)):
     db.refresh(user)
 
     token = create_access_token(user.id)
+    response.set_cookie(
+        key=CLIENT_ACCESS_TOKEN_COOKIE,
+        value=token,
+        httponly=True,
+        secure=False,  # Production HTTPS: True
+        samesite="lax",
+        max_age=60 * 60 * 24 * 7,
+        path="/",
+    )
     return ApiResponse[TokenResponse](
         data=TokenResponse(access_token=token, user=UserOut.model_validate(user)),
         message="Registration successful",
@@ -52,12 +66,32 @@ def register(payload: UserRegisterRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=ApiResponse[TokenResponse])
-def login(payload: UserLoginRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == payload.email).first()
+def login(
+    payload: UserLoginRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    user = (
+        db.query(User)
+        .filter(
+            User.email == payload.email,
+            User.role == UserRole.client.value,
+        )
+        .first()
+    )
     if user is None or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
     token = create_access_token(user.id)
+    response.set_cookie(
+        key=CLIENT_ACCESS_TOKEN_COOKIE,
+        value=token,
+        httponly=True,
+        secure=False,  # Production HTTPS: True
+        samesite="lax",
+        max_age=60 * 60 * 24 * 7,
+        path="/",
+    )
     return ApiResponse[TokenResponse](
         data=TokenResponse(access_token=token, user=UserOut.model_validate(user)),
         message="Login successful",
@@ -70,6 +104,18 @@ def get_me(current_user: User = Depends(get_current_user)):
         data=UserOut.model_validate(current_user),
         message="User retrieved successfully",
     )
+
+
+@router.post("/logout", response_model=ApiResponse[None])
+def logout(response: Response):
+    response.delete_cookie(
+        key=CLIENT_ACCESS_TOKEN_COOKIE,
+        httponly=True,
+        secure=False,  # Production HTTPS: True
+        samesite="lax",
+        path="/",
+    )
+    return ApiResponse[None](message="Logout successful")
 
 
 @router.post("/update_profile", response_model=ApiResponse[UserOut])

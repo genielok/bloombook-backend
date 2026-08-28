@@ -3,6 +3,7 @@ from datetime import time
 from decimal import Decimal
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     ForeignKey,
     Integer,
@@ -11,6 +12,7 @@ from sqlalchemy import (
     String,
     Text,
     Time,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
@@ -65,6 +67,14 @@ class Salon(Base):
     phone: Mapped[str] = mapped_column(String(30), default="")
     email: Mapped[str] = mapped_column(String(255), default="")
 
+    # MVP: one booking capacity and start interval shared by the whole salon.
+    capacity: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    slot_interval_minutes: Mapped[int] = mapped_column(
+        Integer,
+        default=30,
+        nullable=False,
+    )
+
     # 一个商户账号只能拥有一个 salon，见 owner 侧的 User.salon
     owner_id: Mapped[str] = mapped_column(
         String(36),
@@ -86,7 +96,13 @@ class Salon(Base):
         "SalonAvailability",
         back_populates="salon",
         cascade="all, delete-orphan",
+        order_by="SalonAvailability.day_of_week",
     )
+
+    @property
+    def business_hours(self) -> list["SalonAvailability"]:
+        """Expose weekly hours under the API-facing businessHours name."""
+        return self.availabilities
 
     bookings: Mapped[list["Booking"]] = relationship(
         "Booking",
@@ -127,7 +143,23 @@ class SalonAvailability(Base):
     """沙龙每周固定营业时间窗口；具体某次预约占用哪段时间由未来的 Booking 表管理。"""
 
     __tablename__ = "salon_availabilities"
-    __table_args__ = (CheckConstraint("start_time < end_time"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "salon_id",
+            "day_of_week",
+            name="uq_salon_availability_day",
+        ),
+        CheckConstraint(
+            "day_of_week BETWEEN 0 AND 6",
+            name="ck_salon_availability_day",
+        ),
+        CheckConstraint(
+            "(is_open = 0 AND start_time IS NULL AND end_time IS NULL) OR "
+            "(is_open = 1 AND start_time IS NOT NULL AND end_time IS NOT NULL "
+            "AND start_time < end_time)",
+            name="ck_salon_availability_opening_times",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(
         String(36),
@@ -145,14 +177,9 @@ class SalonAvailability(Base):
 
     # 0=周一 ... 6=周日
     day_of_week: Mapped[int] = mapped_column(Integer, nullable=False)
-    start_time: Mapped[time] = mapped_column(Time, nullable=False)
-    end_time: Mapped[time] = mapped_column(Time, nullable=False)
-
-    # 该时间窗口允许同时存在的最大预约数（对应工位/员工数），admin 可配置
-    capacity: Mapped[int] = mapped_column(Integer, default=1)
-
-    # 生成可选时间点的间隔（分钟）15 / 60 分钟），
-    slot_interval_minutes: Mapped[int] = mapped_column(Integer, default=30)
+    is_open: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    start_time: Mapped[time | None] = mapped_column(Time, nullable=True)
+    end_time: Mapped[time | None] = mapped_column(Time, nullable=True)
 
     salon: Mapped["Salon"] = relationship(
         "Salon",
