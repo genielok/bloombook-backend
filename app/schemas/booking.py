@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from pydantic import Field, model_validator
 
 from app.schemas.common import CamelModel
+from app.schemas.staff import StaffOut
 
 
 class AvailabilityRequest(CamelModel):
@@ -72,6 +73,8 @@ class BookingOut(CamelModel):
     reference: str
     salon_id: str
     salon: BookingSalonOut
+    staff_id: str | None = None
+    staff: StaffOut | None = None
     service_ids: list[str] = Field(default_factory=list)
     services_snapshot: list[ServiceSnapshotOut] = Field(default_factory=list)
     customer_name: str
@@ -109,8 +112,29 @@ class AdminBookingSearchRequest(CamelModel):
     # status: str
 
 
+class AdminBookingCalendarRequest(CamelModel):
+    start_date: date
+    end_date: date
+    staff_id: str | None = None
+    unassigned_only: bool = False
+    status: (
+        Literal["pending", "confirmed", "completed", "cancelled"] | None
+    ) = None
+
+    @model_validator(mode="after")
+    def validate_date_range(self):
+        if self.end_date < self.start_date:
+            raise ValueError("End date must be on or after start date")
+        if (self.end_date - self.start_date).days > 30:
+            raise ValueError("Calendar date range cannot exceed 31 days")
+        if self.staff_id is not None and self.unassigned_only:
+            raise ValueError("staffId and unassignedOnly cannot be used together")
+        return self
+
+
 class AdminBookingUpdateRequest(CamelModel):
     id: str
+    staff_id: str | None = None
     status: Literal["pending", "confirmed", "completed", "cancelled"]
     date: date
     start_time: time

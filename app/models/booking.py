@@ -56,6 +56,12 @@ class Booking(Base):
         index=True,
         nullable=True,
     )
+    staff_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("staff.id"),
+        index=True,
+        nullable=True,
+    )
     # 一次预约可能包含多个 service，不建外键关联（历史记录不应跟活跃 service 数据强绑定），只存 id 列表
     service_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     # 下单时每个 service 的名字/时长/价格快照，即使之后 service 改名/改价/被删也不影响这条预约记录
@@ -81,3 +87,4 @@ class Booking(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     salon: Mapped["Salon"] = relationship("Salon", back_populates="bookings")
+    staff: Mapped["Staff | None"] = relationship("Staff", back_populates="bookings")

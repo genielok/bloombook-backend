@@ -5,6 +5,7 @@ from app.models.salon import (
     Service,
     resolve_timezone_from_city,
 )
+from app.models.staff import Staff
 from app.models.user import User, UserRole
 
 __all__ = [
@@ -13,6 +14,7 @@ __all__ = [
     "Salon",
     "SalonAvailability",
     "Service",
+    "Staff",
     "resolve_timezone_from_city",
     "User",
     "UserRole",

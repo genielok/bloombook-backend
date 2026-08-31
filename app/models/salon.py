@@ -110,6 +110,11 @@ class Salon(Base):
         cascade="all, delete-orphan",
     )
 
+    staff_members: Mapped[list["Staff"]] = relationship(
+        "Staff",
+        back_populates="salon",
+    )
+
 
 class Service(Base):
     __tablename__ = "services"
