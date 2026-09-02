@@ -12,7 +12,6 @@ class DashboardRevenueDayOut(CamelModel):
 
 
 class AdminDashboardOut(CamelModel):
-    revenue_this_month: float = 0
     revenue_last_7_days: list[DashboardRevenueDayOut] = Field(default_factory=list)
     today_bookings_count: int = 0
     upcoming_bookings_count: int = 0

@@ -13,6 +13,7 @@ from app.schemas.salon import ServiceOut
 from app.schemas.services import (
     ServiceCreate,
     ServicesSearchRequest,
+    ServiceStatusUpdate,
     ServiceUpdate,
 )
 from app.security import get_current_admin_salon
@@ -67,6 +68,8 @@ def create_service(
         service_category=payload.category,
         duration_minutes=payload.duration_minutes,
         price=payload.price,
+        description=payload.description or "",
+        active=payload.active,
     )
 
     db.add(service)
@@ -110,6 +113,8 @@ def edit_service(
     service.service_category = payload.category
     service.duration_minutes = payload.duration_minutes
     service.price = payload.price
+    service.description = payload.description or ""
+    service.active = payload.active
 
     try:
         db.flush()
@@ -127,4 +132,32 @@ def edit_service(
     return ApiResponse[ServiceOut](
         data=ServiceOut.model_validate(service),
         message="Service updated successfully",
+    )
+
+
+@router.post("/status", response_model=ApiResponse[ServiceOut])
+def update_service_status(
+    payload: ServiceStatusUpdate,
+    db: Session = Depends(get_db),
+    salon: Salon = Depends(get_current_admin_salon),
+):
+    service = (
+        db.query(Service)
+        .filter(
+            Service.id == payload.id,
+            Service.salon_id == salon.id,
+        )
+        .first()
+    )
+    if service is None:
+        raise HTTPException(status_code=404, detail="Service not found")
+
+    service.active = payload.active
+    sync_service_tags(db, salon.id)
+    db.commit()
+    db.refresh(service)
+
+    return ApiResponse[ServiceOut](
+        data=ServiceOut.model_validate(service),
+        message="Service status updated successfully",
     )

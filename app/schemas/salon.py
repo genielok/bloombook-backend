@@ -84,6 +84,8 @@ class ServiceOut(CamelModel):
     service_category: str
     price: float
     duration_minutes: int
+    description: str
+    active: bool
 
 
 class StudioDetailsOut(StudioOut):

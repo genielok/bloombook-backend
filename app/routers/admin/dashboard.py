@@ -88,9 +88,7 @@ def get_admin_dashboard(
     revenue_last_7_days = [
         DashboardRevenueDayOut(
             date=chart_start + timedelta(days=offset),
-            amount=float(
-                revenue_by_date.get(chart_start + timedelta(days=offset), 0)
-            ),
+            amount=float(revenue_by_date.get(chart_start + timedelta(days=offset), 0)),
         )
         for offset in range(7)
     ]

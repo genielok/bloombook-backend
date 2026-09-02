@@ -137,6 +137,13 @@ class Service(Base):
     service_category: Mapped[str] = mapped_column(String(50), nullable=False)
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    active: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        nullable=False,
+        index=True,
+    )
 
     salon: Mapped["Salon"] = relationship(
         "Salon",
@@ -159,8 +166,8 @@ class SalonAvailability(Base):
             name="ck_salon_availability_day",
         ),
         CheckConstraint(
-            "(is_open = 0 AND start_time IS NULL AND end_time IS NULL) OR "
-            "(is_open = 1 AND start_time IS NOT NULL AND end_time IS NOT NULL "
+            "(is_open = false AND start_time IS NULL AND end_time IS NULL) OR "
+            "(is_open = true AND start_time IS NOT NULL AND end_time IS NOT NULL "
             "AND start_time < end_time)",
             name="ck_salon_availability_opening_times",
         ),

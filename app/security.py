@@ -71,6 +71,28 @@ def get_current_user(
     return user
 
 
+def get_current_authenticated_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    client_access_token: str | None = Cookie(
+        default=None,
+        alias=CLIENT_ACCESS_TOKEN_COOKIE,
+    ),
+    admin_access_token: str | None = Cookie(
+        default=None,
+        alias=ADMIN_ACCESS_TOKEN_COOKIE,
+    ),
+    db: Session = Depends(get_db),
+) -> User:
+    """Accept either authenticated client or admin sessions."""
+    bearer_token = credentials.credentials if credentials is not None else None
+    for token in (client_access_token, admin_access_token, bearer_token):
+        user = _get_user_from_token(token, db)
+        if user is not None:
+            return user
+
+    raise HTTPException(status_code=401, detail="Not authenticated")
+
+
 # for client, dont need login, return None if not login
 def get_current_user_optional(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),

@@ -22,6 +22,13 @@ class ServiceUpdate(CamelModel):
     category: str
     duration_minutes: int = Field(ge=1, le=240)
     price: float = Field(ge=0.0, le=10000.0)
+    description: str | None = None
+    active: bool
+
+
+class ServiceStatusUpdate(CamelModel):
+    id: str
+    active: bool
 
 
 class ServicesSearchRequest(CamelModel):

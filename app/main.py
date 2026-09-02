@@ -15,9 +15,10 @@ from app.routers.admin import dashboard as admin_dashboard
 from app.routers.admin import services as admin_services
 from app.routers.admin import staff as admin_staff
 
-Base.metadata.create_all(bind=engine)
+# Base.metadata.create_all(bind=engine)
 
-Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
+if settings.storage_backend.strip().lower() == "local":
+    Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="BloomBook API")
 
@@ -29,7 +30,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
+if settings.storage_backend.strip().lower() == "local":
+    app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
 
 
 @app.get("/api/health")

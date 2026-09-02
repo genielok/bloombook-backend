@@ -203,6 +203,12 @@ cython_debug/
 # Temporary file for partial code execution
 tempCodeRunnerFile.py
 
+# Local BloomBook runtime data (production uses PostgreSQL and Cloudinary)
+bloombook.db
+bloombook.db-shm
+bloombook.db-wal
+uploads/
+
 # Ruff stuff:
 .ruff_cache/
 

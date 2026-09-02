@@ -27,8 +27,12 @@ and the merchant admin dashboard.
 - Separate auth realm for merchants (own login, own session cookie)
 - Create and update the studio profile (one studio per merchant account)
 - Manage services (create / edit / list) with automatic category-tag syncing
+- Manage staff (create / edit / list / soft delete) without losing booking history
 - Configure weekly business hours and booking settings (capacity, slot interval)
-- List and inspect all bookings for the studio, update booking status
+- List and inspect bookings, assign staff, update status, time and internal notes
+- Weekly calendar filtered by date range, status, staff or unassigned bookings
+- Dashboard metrics for today's schedule, upcoming bookings, completed bookings
+  and seven-day revenue
 
 **Accounts**
 - Email + password registration and login
@@ -47,10 +51,10 @@ and the merchant admin dashboard.
 | ORM | SQLAlchemy 2.0 (typed `Mapped[...]` models) |
 | Validation / schemas | Pydantic v2, `pydantic-settings` for config |
 | Auth | JWT (PyJWT, HS256), `bcrypt` password hashing, HTTP-only cookies + optional Bearer tokens |
-| Database | SQLite (WAL mode) for development; Postgres-ready via `DATABASE_URL` |
+| Database | SQLite (WAL mode) for development; SQLAlchemy models are portable to PostgreSQL |
 | Email | SMTP via `smtplib`, sent through FastAPI `BackgroundTasks` |
-| File storage | Local disk, served under `/uploads` (pluggable storage layer) |
-| Migrations | Plain SQL migration files under `migrations/` |
+| File storage | Cloudinary in production; local `/uploads` storage for development |
+| Migrations | Plain SQL files under `migrations/`; Alembic is recommended for PostgreSQL |
 | API docs | Auto-generated OpenAPI / Swagger UI at `/docs` |
 
 ---
@@ -64,16 +68,16 @@ app/
 ├── database.py        # Engine, session, SQLite PRAGMA tuning (WAL, FK, busy_timeout)
 ├── security.py        # Password hashing, JWT, auth dependencies, role guards
 ├── crud.py            # Availability engine + slot-conflict checks (pure functions)
-├── email.py           # Booking confirmation email
+├── email.py           # Asynchronous booking confirmation email
 ├── storage.py         # Upload validation + persistence
-├── models/            # SQLAlchemy models: User, Salon, Service, SalonAvailability, Booking
+├── models/            # User, Salon, Service, Staff, SalonAvailability, Booking
 ├── schemas/           # Pydantic request/response models (camelCase API surface)
 └── routers/
     ├── salons.py      # Public studio search / details / availability
     ├── booking.py     # Booking create / list / cancel / reschedule / lookup
     ├── user.py        # Client auth + profile
     ├── upload.py      # Image upload
-    └── admin/         # Merchant auth, studio, services, bookings
+    └── admin/         # Merchant auth, studio, services, staff, bookings, dashboard
 ```
 
 **Design notes worth calling out:**
@@ -94,12 +98,17 @@ app/
   login endpoints and separate cookies (`client_access_token` /
   `admin_access_token`) so a browser can be signed into both at once. Role is
   never trusted from the client — public registration is hard-coded to `client`.
-- **Consistent response envelope.** Every endpoint returns `{ code, message, data }`
-  (`ApiResponse`) or `{ code, message, data, total }` (`ListResponse`), and the
-  API surface is camelCase via a shared Pydantic alias generator while the Python
-  code stays snake_case.
-- **Concurrency safety.** SQLite runs in WAL mode with `busy_timeout`; booking
-  creation is wrapped so a slot conflict returns `409` rather than a 500.
+- **Staff history preservation.** Staff deletion is soft (`is_active = false`).
+  Deleted staff disappear from assignment lists while existing bookings retain
+  their historical staff relationship.
+- **Tenant isolation.** Admin queries are always scoped by the authenticated
+  merchant's `salon_id`, including bookings, staff, services and dashboard data.
+- **Consistent response envelope.** Endpoints return
+  `{ code, message, data, total }`; the API surface is camelCase via a shared
+  Pydantic alias generator while Python code stays snake_case.
+- **Conflict reporting.** SQLite runs in WAL mode with `busy_timeout`; known slot
+  conflicts return `409`. The current check-then-insert flow is not a complete
+  high-concurrency guarantee; PostgreSQL row locking is listed below.
 
 ---
 
@@ -109,11 +118,15 @@ app/
 - **Salon** (studio) — profile, `city` → `timezone`, `category`, cached `service_tags`,
   `capacity`, `slot_interval_minutes`, `owner_id` (unique — one studio per merchant)
 - **Service** — belongs to a salon; `name`, `service_category`, `price`, `duration_minutes`
+- **Staff** — belongs to a salon; contact details, role, bio and `is_active` for
+  soft deletion
 - **SalonAvailability** — one row per weekday, `is_open` + `start_time`/`end_time`,
   guarded by DB `CHECK` / `UNIQUE` constraints
-- **Booking** — `reference` (short code), salon, optional user, `service_ids` +
-  `services_snapshot`, `total_price`, customer contact fields, `date` /
-  `start_time` / `end_time`, `status` (`confirmed` / `cancelled` / …)
+- **Booking** — `reference` (short code), salon, optional user and staff,
+  `service_ids` + `services_snapshot`, `total_price`, customer contact fields,
+  internal notes, `date` / `start_time` / `end_time`, and status. New bookings
+  are immediately `confirmed`; `cancelled`, `completed` and `pending` remain
+  supported administrative states.
 
 ---
 
@@ -137,8 +150,33 @@ uvicorn app.main:app --reload
 - Interactive docs: `http://localhost:8000/docs`
 - Health check: `GET /api/health`
 
-Tables are auto-created on startup (`Base.metadata.create_all`); schema changes
-after the initial release are tracked as SQL files in `migrations/`.
+### Image storage
+
+Local development uses `STORAGE_BACKEND=local` by default and serves uploaded
+files from `/uploads`. Production should upload through FastAPI to Cloudinary:
+
+```text
+Browser -> FastAPI -> Cloudinary -> secure_url -> database
+```
+
+Configure these variables only on the backend deployment:
+
+```env
+STORAGE_BACKEND=cloudinary
+CLOUDINARY_CLOUD_NAME=your-cloud-name
+CLOUDINARY_API_KEY=your-api-key
+CLOUDINARY_API_SECRET=your-api-secret
+CLOUDINARY_FOLDER=bloombook
+```
+
+Install the dependencies, restart the API, and continue using the existing
+authenticated `POST /api/upload` multipart endpoint with a `file` field. Its
+response contract remains `{ code, message, data: { url }, total }`; in
+production `data.url` is Cloudinary's HTTPS `secure_url`. The API secret must
+never be exposed through `NEXT_PUBLIC_*` variables or sent to the browser.
+
+Database schema changes are managed through Alembic; run `alembic upgrade head`
+before starting the API in a new environment.
 
 ---
 
@@ -157,16 +195,127 @@ after the initial release are tracked as SQL files in `migrations/`.
 | `POST` | `/api/user/register` · `/api/user/login` | Client auth |
 | `POST` | `/api/admin/user/login` | Merchant auth |
 | `POST` | `/api/admin/salons/create` · `/update-studio` | Manage studio |
-| `GET`/`POST` | `/api/admin/services` · `/create` · `/edit` | Manage services |
+| `GET`/`POST` | `/api/admin/services` · `/create` · `/edit` · `/status` | Manage services and bookability |
 | `POST` | `/api/admin/bookings/list` | Studio's bookings |
+| `POST` | `/api/admin/bookings/calendar` | Calendar bookings by date/status/staff |
+| `GET` | `/api/admin/bookings/{id}` | Booking detail |
+| `POST` | `/api/admin/bookings/update` | Update status, staff, time and notes |
+| `GET`/`POST` | `/api/admin/staff` · `/create` · `/edit` · `/delete` | Manage staff |
+| `GET` | `/api/admin/dashboard` | Merchant dashboard aggregates |
 | `POST` | `/api/upload` | Image upload |
+
+---
+
+## Moving from SQLite to PostgreSQL
+
+The application currently defaults to SQLite. Most application code can remain
+unchanged because database access goes through SQLAlchemy, and SQLite-only PRAGMA
+configuration is already guarded by `settings.database_url.startswith("sqlite")`.
+
+### 1. Install the PostgreSQL driver and Alembic
+
+Add these packages to `requirements.txt`, pinning versions used by the project:
+
+```text
+psycopg[binary]
+alembic
+```
+
+Then install dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+### 2. Start a local PostgreSQL database
+
+One Docker-based option is:
+
+```bash
+docker run --name bloombook-postgres \
+  -e POSTGRES_DB=bloombook \
+  -e POSTGRES_USER=bloombook \
+  -e POSTGRES_PASSWORD=bloombook_dev \
+  -p 5432:5432 \
+  -v bloombook_postgres_data:/var/lib/postgresql/data \
+  -d postgres:17
+```
+
+### 3. Change `DATABASE_URL`
+
+```env
+DATABASE_URL=postgresql+psycopg://bloombook:bloombook_dev@localhost:5432/bloombook
+```
+
+For a hosted production database, use its TLS/SSL connection string and keep
+credentials outside source control.
+
+### 4. Introduce Alembic
+
+```bash
+alembic init alembic
+```
+
+In `alembic/env.py`, point Alembic at the application settings and metadata:
+
+```python
+from app.config import settings
+from app.database import Base
+import app.models
+
+config.set_main_option("sqlalchemy.url", settings.database_url)
+target_metadata = Base.metadata
+```
+
+Generate and apply the initial PostgreSQL schema:
+
+```bash
+alembic revision --autogenerate -m "initial PostgreSQL schema"
+alembic upgrade head
+```
+
+After Alembic owns schema creation, remove
+`Base.metadata.create_all(bind=engine)` from `app/main.py` and run
+`alembic upgrade head` before starting the API.
+
+### 5. Existing SQLite data
+
+For a fresh development database, run `alembic upgrade head` and then execute
+the seed script. To retain existing data, migrate in foreign-key order:
+
+```text
+users → salons → salon_availabilities/services/staff → bookings
+```
+
+Validate JSON values in `service_tags`, `service_ids` and `services_snapshot`,
+then compare table counts and foreign-key references in both databases. The
+existing raw migration that uses SQLite `json_each` must not be executed against
+PostgreSQL; the Alembic baseline should represent the final model state instead.
+
+### 6. Booking write concurrency
+
+PostgreSQL makes it possible to serialize booking checks for one studio. In the
+create and reschedule transactions, lock the salon row before checking capacity:
+
+```python
+salon = (
+    db.query(Salon)
+    .filter(Salon.id == salon_id)
+    .with_for_update()
+    .one()
+)
+```
+
+Perform the overlap check, booking write and commit in the same transaction.
+This prevents two simultaneous requests from both passing the availability check
+before either booking is committed.
 
 ---
 
 ## Possible next steps
 
-- Swap SQLite for Postgres and move migrations to Alembic
-- Row-level locking / unique constraint on `(salon, date, slot)` for booking races
+- Complete the PostgreSQL/Alembic migration described above
+- Add PostgreSQL row-level locking around booking creation and rescheduling
 - Rate limiting on auth endpoints, refresh tokens
-- Automated test suite around the availability engine
+- Expand the automated test suite around availability and authorization
 - Containerised deployment

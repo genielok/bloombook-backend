@@ -40,7 +40,9 @@ def create_booking(
     services = (
         db.query(Service)
         .filter(
-            Service.id.in_(payload.service_ids), Service.salon_id == payload.salon_id
+            Service.id.in_(payload.service_ids),
+            Service.salon_id == payload.salon_id,
+            Service.active.is_(True),
         )
         .all()
     )

@@ -1,0 +1,5 @@
+Generic single-database configuration.
+
+以后修改 Model 都使用：
+alembic revision --autogenerate -m "describe schema change"
+alembic upgrade head

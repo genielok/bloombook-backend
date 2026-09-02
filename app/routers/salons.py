@@ -70,7 +70,9 @@ def get_salon_details(id: str, db: Session = Depends(get_db)):
     salon = (
         db.query(Salon)
         .options(
-            selectinload(Salon.service_items),
+            selectinload(
+                Salon.service_items.and_(Service.active.is_(True))
+            ),
             selectinload(Salon.availabilities),
         )
         .filter(Salon.id == id)
@@ -95,7 +97,9 @@ def get_salon_availability(payload: AvailabilityRequest, db: Session = Depends(g
     services = (
         db.query(Service)
         .filter(
-            Service.id.in_(payload.service_ids), Service.salon_id == payload.salon_id
+            Service.id.in_(payload.service_ids),
+            Service.salon_id == payload.salon_id,
+            Service.active.is_(True),
         )
         .all()
     )

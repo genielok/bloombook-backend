@@ -22,7 +22,10 @@ def is_booking_upcoming(booking: Booking) -> bool:
 def sync_service_tags(db: Session, salon_id: str) -> None:
     categories = (
         db.query(Service.service_category)
-        .filter(Service.salon_id == salon_id)
+        .filter(
+            Service.salon_id == salon_id,
+            Service.active.is_(True),
+        )
         .distinct()
         .all()
     )
