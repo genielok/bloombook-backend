@@ -27,6 +27,10 @@ services:
         sync: false
       - key: CLOUDINARY_FOLDER
         value: bloombook
+      - key: DEMO_ADMIN_EMAIL
+        value: demo.admin@bloombook.app
+      - key: DEMO_RESET_KEY
+        generateValue: true
 
 databases:
   - name: bloombook-db

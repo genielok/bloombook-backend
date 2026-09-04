@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     cloudinary_api_secret: str = ""
     cloudinary_folder: str = "bloombook"
 
+    # Public demo account protection. Set DEMO_ADMIN_EMAIL to an empty value to
+    # disable demo mode. The reset endpoint stays disabled until a key is set.
+    demo_admin_email: str = "demo.admin@bloombook.app"
+    demo_reset_key: str = ""
+
     @field_validator("database_url", mode="before")
     @classmethod
     def use_psycopg_driver(cls, value: str) -> str:

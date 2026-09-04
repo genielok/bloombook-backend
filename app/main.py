@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 import app.models
 from app.config import settings
 from app.database import Base, engine
-from app.routers import booking, salons, upload, user
+from app.routers import booking, internal, salons, upload, user
 from app.routers.admin import salons as admin_salons
 from app.routers.admin import user as admin_user
 from app.routers.admin import booking as admin_booking
@@ -43,6 +43,7 @@ app.include_router(salons.router, prefix="/api")
 app.include_router(booking.router, prefix="/api")
 app.include_router(user.router, prefix="/api")
 app.include_router(upload.router, prefix="/api")
+app.include_router(internal.router, prefix="/api")
 
 app.include_router(admin_salons.router, prefix="/api")
 app.include_router(admin_user.router, prefix="/api")

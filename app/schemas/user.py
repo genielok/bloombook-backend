@@ -33,6 +33,7 @@ class UserOut(CamelModel):
     avatar_img: str | None = None
     phone: str | None = None
     role: str
+    is_demo: bool = False
 
 
 class TokenResponse(CamelModel):

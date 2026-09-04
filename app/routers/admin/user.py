@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.demo import is_demo_admin
 from app.models.user import User, UserRole
 from app.schemas.common import ApiResponse
 from app.schemas.user import (
@@ -25,6 +26,12 @@ from app.security import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin/user", tags=["admin"])
+
+
+def _user_out(user: User) -> UserOut:
+    return UserOut.model_validate(user).model_copy(
+        update={"is_demo": is_demo_admin(user)}
+    )
 
 
 @router.post("/register", response_model=ApiResponse[TokenResponse], status_code=201)
@@ -56,7 +63,7 @@ def register(payload: UserRegisterRequest, db: Session = Depends(get_db)):
 
     token = create_access_token(user.id)
     return ApiResponse[TokenResponse](
-        data=TokenResponse(access_token=token, user=UserOut.model_validate(user)),
+        data=TokenResponse(access_token=token, user=_user_out(user)),
         message="Registration successful",
     )
 
@@ -93,7 +100,7 @@ def login(
     return ApiResponse[TokenResponse](
         data=TokenResponse(
             access_token=token,
-            user=UserOut.model_validate(user),
+            user=_user_out(user),
         ),
         message="Login successful",
     )
@@ -117,7 +124,7 @@ def get_current_admin_user(
     current_user: User = Depends(require_role(UserRole.admin)),
 ):
     return ApiResponse[UserOut](
-        data=UserOut.model_validate(current_user),
+        data=_user_out(current_user),
         message="Current admin user retrieved successfully",
     )
 
@@ -129,6 +136,12 @@ def update_current_admin_user(
     current_user: User = Depends(require_role(UserRole.admin)),
     db: Session = Depends(get_db),
 ):
+    if is_demo_admin(current_user):
+        raise HTTPException(
+            status_code=403,
+            detail="Account changes are disabled in demo mode",
+        )
+
     if payload.email:
         current_user.email = payload.email
     if payload.name:
@@ -154,6 +167,6 @@ def update_current_admin_user(
     db.refresh(current_user)
 
     return ApiResponse[UserOut](
-        data=UserOut.model_validate(current_user),
+        data=_user_out(current_user),
         message="Admin user updated successfully",
     )
