@@ -238,7 +238,9 @@ before starting the API in a new environment.
 ## Deployment
 
 The API is deployed to [Render](https://render.com) from [`render.yaml`](render.yaml)
-(Blueprint): a Python web service plus a managed PostgreSQL database.
+(Blueprint) as a Python web service in Frankfurt. PostgreSQL is hosted on
+[Neon](https://neon.tech) (free tier, no expiry); its connection string is set as
+`DATABASE_URL` in the Render dashboard.
 
 - Build: `pip install -r requirements.txt`
 - Start: `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT`

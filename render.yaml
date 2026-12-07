@@ -7,10 +7,10 @@ services:
     startCommand: alembic upgrade head && python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
     envVars:
+      # External Postgres (e.g. Neon, Frankfurt). Set the connection string
+      # in the Render dashboard; it must include ?sslmode=require.
       - key: DATABASE_URL
-        fromDatabase:
-          name: bloombook-db
-          property: connectionString
+        sync: false
       - key: PYTHON_VERSION
         value: 3.12.11
       - key: FRONTEND_URL
@@ -31,9 +31,3 @@ services:
         value: demo.admin@bloombook.app
       - key: DEMO_RESET_KEY
         generateValue: true
-
-databases:
-  - name: bloombook-db
-    plan: free
-    databaseName: bloombook
-    user: bloombook
