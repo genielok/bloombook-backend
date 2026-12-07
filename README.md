@@ -172,6 +172,7 @@ psql -d postgres -c "CREATE DATABASE bloombook OWNER bloombook;"
 
 alembic upgrade head        # create the schema
 python seed_db.py           # demo account + sample studios, services, staff, hours
+python seed_demo_bookings.py  # bookings for the demo studio (past 7 + next 7 days; re-run to refresh)
 uvicorn app.main:app --reload
 ```
 
